@@ -27,6 +27,10 @@ Write normal Manim in a `manim` code block and tap play. See `demo.md`.
 - Chinese/Japanese text downloads a font on first use. Everything else works offline.
 - Code blocks run with access to your vault. Only play code you trust.
 
+## Important Notice
+
+Please keep in mind this is a personal endavour filled with some clanker-slop however any issue reported is always welcome
+
 ## Build
 
     npm install && npm run build
