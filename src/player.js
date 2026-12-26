@@ -1,5 +1,5 @@
 import { MarkdownRenderChild, setIcon } from "obsidian";
-import { loadEngine, useFonts } from "./runtime.js";
+import { loadEngine, needsAddons, runScene, useFonts } from "./runtime.js";
 
 const SIZES = { "-ql": [854, 480], "-qm": [1280, 720], "-qh": [1920, 1080] };
 
@@ -125,7 +125,9 @@ export class ManimPlayer extends MarkdownRenderChild {
       if (signal.aborted) return;
       useFonts(engine, this.source);
       this.status.setText("Preparing…");
-      await engine.runPythonOnCanvas(this.source, this.canvas, {
+      const addons = needsAddons(this.source) ? await this.plugin.addons().read(this.source) : new Map();
+      if (signal.aborted) return;
+      await runScene(engine, this.source, addons, this.canvas, {
         quality: this.plugin.quality(),
         fps: this.plugin.settings.fps,
         theme: document.body.hasClass("theme-dark") ? "dark" : "light",
@@ -142,7 +144,7 @@ export class ManimPlayer extends MarkdownRenderChild {
     } catch (e) {
       if (signal.aborted || e?.name === "AbortError") return;
       console.error("[manim-live]", e);
-      this.error.setText(String(e?.message || e));
+      this.error.setText(`${e?.__wan_where ? `In addon ${e.__wan_where}: ` : ""}${e?.message || e}`);
       this.error.show();
     }
   }

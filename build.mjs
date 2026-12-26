@@ -1,5 +1,5 @@
 import { build } from "esbuild";
-import { readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import path from "node:path";
 
@@ -43,15 +43,26 @@ const assets = {
 };
 
 await build({
-  entryPoints: [path.join(root, "src/main.js")],
-  outfile: path.join(root, "main.js"),
+  entryPoints: [process.argv[2] ?? path.join(root, "src/main.js")],
+  outfile: process.argv[3] ?? path.join(root, "main.js"),
   bundle: true,
   format: "cjs",
   platform: "browser",
   target: "es2020",
   external: ["obsidian"],
   minify: true,
+  loader: { ".txt": "text" },
   plugins: [{
+    name: "pylib",
+    setup(b) {
+      const dir = path.join(root, "src/addons/pylib");
+      b.onResolve({ filter: /^pylib:/ }, () => ({ path: "all", namespace: "pylib" }));
+      b.onLoad({ filter: /.*/, namespace: "pylib" }, () => ({
+        contents: JSON.stringify(Object.fromEntries(readdirSync(dir).map((f) => [f.slice(0, -3), readFileSync(path.join(dir, f), "utf8")]))),
+        loader: "json",
+      }));
+    },
+  }, {
     name: "gz-assets",
     setup(b) {
       b.onResolve({ filter: /^asset:/ }, (a) => ({ path: a.path, namespace: "asset" }));
@@ -62,4 +73,4 @@ await build({
     },
   }],
 });
-console.log(`main.js ${(statSync(path.join(root, "main.js")).size / 1e6).toFixed(2)} MB`);
+console.log(`main.js ${(statSync(process.argv[3] ?? path.join(root, "main.js")).size / 1e6).toFixed(2)} MB`);

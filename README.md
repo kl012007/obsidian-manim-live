@@ -19,13 +19,50 @@ To install by hand, copy `main.js`, `manifest.json` and `styles.css` from the
 
 Write normal Manim in a `manim` code block and tap play. See `demo.md`.
 
+## Addons
+
+Scenes can import extra Python packages, on desktop and mobile. Open Settings → Manim Live → Addons and either:
+
+- type a PyPI name such as `manim-circuit` and press Install, or
+- put your own `.py` file or package folder in the addons folder (`Manim Addons` in your vault by default).
+
+Then import it as usual:
+
+    from manim import *
+    from manim_circuit import *
+
+    class Parts(Scene):
+        def construct(self):
+            self.play(Create(Resistor(3)))
+
+Installing downloads one file from pypi.org and checks it against PyPI's checksum. Nothing is downloaded unless you
+press Install, and addons work offline afterwards. A package's own dependencies are not installed for you.
+
+These packages have been tried with at least one scene each. That is not a promise that every feature works.
+
+| Works | Notes |
+| --- | --- |
+| manim-circuit, manim-eng | |
+| manim-data-structures, manim-dsa | |
+| manim-gearbox, manim-CAD-Drawing-Utils | |
+| manim-neural-network, manim-sequence-diagram | |
+| manim-play-timeline, manim-extras | |
+| manim-rubikscube | The solver needs `kociemba`, which is not included |
+| manim-physics | Fields, waves and pendulum drawings. `SpaceScene` needs `pymunk` and `Lens` needs `shapely`, so neither works |
+
+These do not work: manim-ml, manim-automata, manim-chemistry, manim-tikz, manim-voiceover, manim-slides, and anything else that
+needs compiled code, LaTeX packages, files on disk or a server.
+
+Parts of the standard library are built in (`typing`, `dataclasses`, `enum`, `functools`, `collections` and similar), along with small
+stand-ins for `scipy.optimize` and `networkx`.
+
 ## Limits
 
 - This is a reimplementation of the ManimCE API, not ManimCE. Some scenes will look different or fail.
-- Only `manim`, `numpy`, `math`, `random` and `itertools` can be imported.
+- Other Python packages have to be added as addons, and must be pure Python.
 - One scene plays at a time, and scenes stop when scrolled off screen.
-- Chinese/Japanese text downloads a font on first use. Everything else works offline.
-- Code blocks run with access to your vault. Only play code you trust.
+- Chinese/Japanese text downloads a font on first use. Apart from installing addons, everything else works offline.
+- Code blocks and addons run with access to your vault. Only play code and install addons you trust.
 
 ## Important Notice
 

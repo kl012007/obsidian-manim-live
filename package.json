@@ -1,6 +1,6 @@
 {
   "name": "obsidian-manim-live",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "",
   "scripts": {
     "build": "node build.mjs"
@@ -13,5 +13,6 @@
     "esbuild": "^0.28.2",
     "fflate": "^0.8.4",
     "obsidian": "^1.16.0"
-  }
+  },
+  "type": "module"
 }

@@ -2,6 +2,7 @@ import { gunzipSync, strFromU8 } from "fflate";
 import compilerGz from "asset:compiler";
 import engineGz from "asset:engine";
 import fontGz from "asset:font";
+import { attach, buildScene, needsAddons } from "./addons/index.js";
 
 const CJK_FONT = "https://cdn.jsdelivr.net/npm/@fontsource/noto-serif-sc@4.5.12/files/noto-serif-sc-chinese-simplified-400-normal.woff";
 const CJK = /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]/;
@@ -23,6 +24,7 @@ const HOST_FUNCTIONS = ["getComputedStyle", "matchMedia", "requestAnimationFrame
 let pending = null;
 let fontUrl = null;
 let frame = null;
+let linked = null;
 
 /**
  * Unpack the engine once; later calls reuse it.
@@ -55,6 +57,14 @@ export function loadEngine() {
     )(...Object.values(host));
     await nextFrame();
 
+    // Addon code has to land between the compiler's base library and the scene.
+    const compiler = realm.RapydScript;
+    const compile = compiler.compile;
+    compiler.compile = async (code, file, options) => {
+      const js = await compile(code, file, options);
+      return linked && file === "scene.py" ? attach(js, linked) : js;
+    };
+
     fontUrl = URL.createObjectURL(new Blob([unpack(fontGz)], { type: "font/ttf" }));
     return engine;
   })().catch((e) => {
@@ -74,4 +84,20 @@ export function releaseEngine() {
 /** The bundled font covers Latin/Greek/Cyrillic; CJK needs one download. */
 export function useFonts(engine, source) {
   engine.wanim.configure_fonts(CJK.test(source) ? [fontUrl, CJK_FONT] : [fontUrl]);
+}
+
+export { needsAddons };
+
+/** Run a scene, linking in addon sources (Map of path to Python) when it imports any. */
+export async function runScene(engine, source, files, canvas, options) {
+  linked = null;
+  if (needsAddons(source)) {
+    linked = await buildScene(frame.contentWindow.RapydScript, source, files, {
+      math: engine.MATH_PUBLIC, random: engine.RANDOM_PUBLIC, itertools: engine.ITERTOOLS_PUBLIC,
+    });
+    source = linked.source;
+    // Wanim guesses these from the scene's own text, which says nothing about its addons.
+    options = { ...options, preload: { mathjax: true, fonts: true } };
+  }
+  return engine.runPythonOnCanvas(source, canvas, options);
 }
