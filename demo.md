@@ -1,7 +1,7 @@
 # Manim Live showcase
 
 Tap play on any block. One scene plays at a time, and a scene stops when you scroll it off screen.
-Everything here runs on your device. Only the last section needs [addons](#Addons).
+Everything here runs on your device. Only the last section needs [addons](#Addons). Made for Manim Live 1.2.1 or newer.
 
 **Jump to:** [Basics](#Basics) · [Text and maths](#Text%20and%20maths) · [Graphs](#Graphs) · [Geometry](#Geometry) · [Motion](#Motion) · [Algorithms](#Algorithms) · [Physics](#Physics) · [Linear algebra and data](#Linear%20algebra%20and%20data) · [3D](#3D) · [Interactive](#Interactive) · [Addons](#Addons)
 
@@ -312,10 +312,10 @@ class Booleans(Scene):
         pair = VGroup(left, right).shift(UP * 1.5)
         self.play(FadeIn(pair))
         results = VGroup()
-        for name, op, color in [("Union", Union, GREEN), ("Intersection", Intersection, YELLOW), ("Difference", Difference, PINK)]:
+        for name, op, color in [("Union", Union, GREEN), ("Intersection", Intersection, YELLOW), ("Difference", Difference, PINK), ("Exclusion", Exclusion, ORANGE)]:
             shape = op(left, right, color=color, fill_opacity=0.7)
             results.add(VGroup(shape, Text(name, font_size=40).next_to(shape, DOWN)))
-        targets = results.copy().scale(0.6).arrange(RIGHT, buff=1.2).to_edge(DOWN, buff=0.6)
+        targets = results.copy().scale(0.55).arrange(RIGHT, buff=0.8).to_edge(DOWN, buff=0.6)
         for result, target in zip(results, targets):
             self.play(FadeIn(result[0]), run_time=0.4)
             self.play(Transform(result, target), run_time=0.7)
@@ -395,7 +395,7 @@ from manim import *
 class Easing(Scene):
     def construct(self):
         funcs = [("linear", linear), ("smooth", smooth), ("rush_into", rush_into),
-                 ("rush_from", rush_from), ("there_and_back", there_and_back), ("double_smooth", double_smooth)]
+                 ("rush_from", rush_from), ("there_and_back", there_and_back), ("ease_out_bounce", rate_functions.ease_out_bounce)]
         dots = VGroup()
         for i, (name, _) in enumerate(funcs):
             y = 2.5 - i
@@ -1014,15 +1014,12 @@ class LoopCircuit(Scene):
         i = Inductor(2).shift(UP * 2 + RIGHT * 2)
         parts = VGroup(v, r, i)
         self.play(LaggedStart(*[Create(p) for p in parts], lag_ratio=0.3))
-        ends = [
-            (v.get_terminals("positive"), r.get_terminals("left")),
-            (r.get_terminals("right"), i.get_terminals("left")),
-            (i.get_terminals("right"), v.get_terminals("negative")),
-        ]
-        for start, end in ends:
-            wire = Circuit()
-            wire.add_wire(start, end)
-            self.play(Create(wire), run_time=0.7)
+        circuit = Circuit()
+        circuit.add_components(v, r, i)
+        circuit.add_wire(v.get_terminals("positive"), r.get_terminals("left"))
+        circuit.add_wire(r.get_terminals("right"), i.get_terminals("left"))
+        circuit.add_wire(i.get_terminals("right"), v.get_terminals("negative"))
+        self.play(Create(circuit))
         self.wait(0.5)
 ```
 

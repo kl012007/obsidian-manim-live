@@ -3,6 +3,7 @@ import compilerGz from "asset:compiler";
 import engineGz from "asset:engine";
 import fontGz from "asset:font";
 import { attach, buildScene, needsAddons } from "./addons/index.js";
+import sceneFixes from "./fixes/scene.txt";
 
 const CJK_FONT = "https://cdn.jsdelivr.net/npm/@fontsource/noto-serif-sc@4.5.12/files/noto-serif-sc-chinese-simplified-400-normal.woff";
 const CJK = /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]/;
@@ -13,6 +14,9 @@ function unpack(base64) {
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   return gunzipSync(bytes);
 }
+
+// These draw their labels with MathTex, which Wanim only loads when it sees a name it knows.
+const NEEDS_MATH = /\b(?:BarChart|SampleSpace|add_coordinates|get_T_label|get_secant_slope_group|show_coordinates|InputDecimalMatrix|InputDecimalTable)\b/;
 
 const nextFrame = () => new Promise((r) => setTimeout(r, 0));
 
@@ -57,12 +61,12 @@ export function loadEngine() {
     )(...Object.values(host));
     await nextFrame();
 
-    // Addon code has to land between the compiler's base library and the scene.
+    // Fixes and addon code have to land between the compiler's base library and the scene.
     const compiler = realm.RapydScript;
     const compile = compiler.compile;
     compiler.compile = async (code, file, options) => {
       const js = await compile(code, file, options);
-      return linked && file === "scene.py" ? attach(js, linked) : js;
+      return file === "scene.py" ? attach(js, sceneFixes, linked) : js;
     };
 
     fontUrl = URL.createObjectURL(new Blob([unpack(fontGz)], { type: "font/ttf" }));
@@ -98,6 +102,8 @@ export async function runScene(engine, source, files, canvas, options) {
     source = linked.source;
     // Wanim guesses these from the scene's own text, which says nothing about its addons.
     options = { ...options, preload: { mathjax: true, fonts: true } };
+  } else if (NEEDS_MATH.test(source)) {
+    source += "\n# MathTex\n";
   }
   return engine.runPythonOnCanvas(source, canvas, options);
 }

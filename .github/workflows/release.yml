@@ -29,5 +29,5 @@ jobs:
             echo "Release $version already exists"
             exit 0
           fi
-          gh release create "$version" main.js manifest.json styles.css THIRD_PARTY_LICENSES.txt \
+          gh release create "$version" main.js manifest.json styles.css demo.md THIRD_PARTY_LICENSES.txt \
             --title "$version" --target "$GITHUB_SHA" --generate-notes

@@ -17,7 +17,8 @@ To install by hand, copy `main.js`, `manifest.json` and `styles.css` from the
 
 ## Use
 
-Write normal Manim in a `manim` code block and tap play. See `demo.md`.
+Write normal Manim in a `manim` code block and tap play. For 51 ready-made scenes, download
+[demo.md](https://github.com/kl012007/obsidian-manim-live/releases/latest/download/demo.md) and put it in your vault.
 
 ## Addons
 

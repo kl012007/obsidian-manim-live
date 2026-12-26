@@ -37,10 +37,10 @@ export async function buildScene(compiler, source, files, nativeNames) {
   return { source: program.main, js: `${prelude}\n${modules}`, tail: hide };
 }
 
-/** Splice addon code between the base library and the scene in compiler output. */
-export function attach(js, built) {
+/** Splice fixes, and addon code if any, between the base library and the scene in compiler output. */
+export function attach(js, fixes, built) {
   const marker = '\nvar __name__ = "__main__";';
   const at = js.lastIndexOf(marker);
   if (at < 0) throw new Error("Unexpected compiler output");
-  return `${js.slice(0, at)}\n${built.js}\n${js.slice(at)}${built.tail}`;
+  return `${js.slice(0, at)}\n${fixes}\n${built?.js ?? ""}\n${js.slice(at)}${built?.tail ?? ""}`;
 }

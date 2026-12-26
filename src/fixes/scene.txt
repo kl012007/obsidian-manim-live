@@ -1,0 +1,56 @@
+// Runs in the scene's own window, before the scene and any addons.
+(function () {
+  // Python's type() and isinstance() for values that are plain JavaScript underneath.
+  var type0 = ρσ_type, instanceof0 = ρσ_instanceof;
+  function isDict(x) {
+    if (x === null || typeof x !== "object") return false;
+    var proto = Object.getPrototypeOf(x);
+    return proto === null || Object.getPrototypeOf(proto) === null && proto.constructor && proto.constructor.name === "Object";
+  }
+  function NoneType() {}
+  // Scenes see wrappers around Wanim's classes; type(x) has to give the wrapper, not what is inside.
+  var wrappers = new Map();
+  [[ρσ_bool, "bool"], [ρσ_int, "int"], [ρσ_float, "float"], [ρσ_str, "str"], [ρσ_dict, "dict"], [NoneType, "NoneType"]].forEach(function (t) {
+    if (!Object.prototype.hasOwnProperty.call(t[0], "__name__")) Object.defineProperty(t[0], "__name__", { value: t[1], configurable: true, writable: true });
+  });
+  window.type = ρσ_type = function (x) {
+    if (x === null || x === undefined) return NoneType;
+    if (typeof x === "boolean") return ρσ_bool;
+    if (typeof x === "string") return ρσ_str;
+    if (typeof x === "number") return Number.isInteger(x) ? ρσ_int : ρσ_float;
+    if (isDict(x)) return ρσ_dict;
+    var cls = type0(x);
+    return wrappers.get(cls) || cls;
+  };
+  ρσ_instanceof = function (x) {
+    var types = Array.prototype.slice.call(arguments, 1).flat(Infinity);
+    if (typeof x === "boolean") return types.indexOf(ρσ_bool) >= 0 || types.indexOf(ρσ_int) >= 0;
+    if (types.indexOf(ρσ_dict) >= 0 && isDict(x)) return true;
+    return instanceof0.apply(this, [x].concat(types));
+  };
+
+  // Also, `super().__init__(**kwargs)` in a scene handed Wanim the raw keyword bag. Calling the
+  // class the way a scene would maps keywords onto its parameters.
+  Object.getOwnPropertyNames(window).forEach(function (n) {
+    if (n.indexOf("webkit") === 0) return;
+    var cls = window[n], native = typeof cls === "function" && cls.__wrapped_native__;
+    if (!native) return;
+    if (!wrappers.has(native)) wrappers.set(native, cls);
+    if (!Object.prototype.hasOwnProperty.call(cls, "__name__")) cls.__name__ = native.name;
+    if (typeof native.prototype.construct !== "function") return;
+    Object.defineProperty(native.prototype, "__init__", { configurable: true, writable: true, value: function () {
+      Object.assign(this, new (Function.prototype.bind.apply(cls, [null].concat(Array.prototype.slice.call(arguments))))());
+    } });
+  });
+
+  // `from manim import *` also brings in the rate_functions module.
+  if (!("rate_functions" in window)) {
+    var module = {};
+    var names = ["linear", "smooth", "smoothstep", "smootherstep", "smoothererstep", "rush_into", "rush_from", "slow_into", "double_smooth", "there_and_back", "there_and_back_with_pause", "running_start", "not_quite_there", "wiggle", "squish_rate_func", "lingering", "exponential_decay"];
+    ["back", "bounce", "circ", "cubic", "elastic", "expo", "quad", "quart", "quint", "sine"].forEach(function (e) {
+      names.push("ease_in_" + e, "ease_out_" + e, "ease_in_out_" + e);
+    });
+    names.forEach(function (n) { if (n in window) module[n] = window[n]; });
+    Object.defineProperty(window, "rate_functions", { value: module, configurable: true, writable: true });
+  }
+})();

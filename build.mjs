@@ -6,6 +6,22 @@ import path from "node:path";
 const root = import.meta.dirname;
 const wanim = path.join(root, "node_modules/@wanimjs/wanim/browser");
 
+/** Fixes for Wanim itself. Each must match exactly once, so an upgrade cannot drop one unnoticed. */
+const patches = [
+  // A scene with its own __init__ lost the renderer and drew nothing: hand it over out of band.
+  ["function construct_scene(sceneClass,renderer){return ",
+    `var pendingRenderer=null;function construct_scene(sceneClass,renderer){
+      pendingRenderer=renderer;
+      try{return Object.prototype.hasOwnProperty.call(sceneClass.prototype,"__bases__")?new sceneClass:construct_native_scene(sceneClass,renderer)}
+      finally{pendingRenderer=null}
+    }function construct_native_scene(sceneClass,renderer){return `],
+  ["this.renderer=resolvedRenderer", "this.renderer=pendingRenderer??resolvedRenderer"],
+  // Exclusion filled the overlap: A xor B is the two differences side by side.
+  ['let union=booleanRings(subject,clipRings,"union"),inter=booleanRings(subject,clipRings,"intersection");emitRingsToPen(booleanRings(union,inter,"difference"),pen)',
+    'emitRingsToPen(booleanRings(subject,clipRings,"difference"),pen);emitRingsToPen(booleanRings(clipRings,subject,"difference"),pen)'],
+];
+const patched = new Set();
+
 const engine = await build({
   entryPoints: [path.join(root, "src/engine.js")],
   bundle: true,
@@ -26,14 +42,23 @@ const engine = await build({
     setup(b) {
       // Wanim's bundles define a global `process`, which would make other mobile
       // plugins think they are on desktop. The engine gets a private one instead.
-      b.onLoad({ filter: /[\\/]wanim[\\/]browser[\\/].*\.js$/ }, (args) => ({
-        contents: readFileSync(args.path, "utf8")
-          .replace(/^if \(typeof globalThis\.process === 'undefined'\).*$/m, ""),
-        loader: "js",
-      }));
+      b.onLoad({ filter: /[\\/]wanim[\\/]browser[\\/].*\.js$/ }, (args) => {
+        let contents = readFileSync(args.path, "utf8")
+          .replace(/^if \(typeof globalThis\.process === 'undefined'\).*$/m, "");
+        for (const [from, to] of patches) {
+          const parts = contents.split(from);
+          if (parts.length === 1) continue;
+          if (parts.length > 2 || patched.has(from)) throw new Error(`Wanim patch matches twice: ${from}`);
+          contents = parts.join(to);
+          patched.add(from);
+        }
+        return { contents, loader: "js" };
+      });
     },
   }],
 });
+
+if (patched.size !== patches.length) throw new Error("A Wanim patch no longer applies");
 
 const compiler = readFileSync(path.join(wanim, "rapydscript.js"), "utf8");
 const assets = {
