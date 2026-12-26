@@ -48,6 +48,12 @@ const patches = [
        return this.pixel_array=result,this.stroke_opacity=alpha,this
      }
      let voxels=this.pixel_array.toArray()`],
+  // LaTeX without a colour comes out of MathJax in real black, whatever BLACK is in this note.
+  ["mob.get_color().to_hex()===BLACK.to_hex()", 'mob.get_color().to_hex()==="#000000"'],
+  // Colours given by name follow the note as well.
+  ["let named=NAMED_COLORS[name.toUpperCase()]", "let named=this.neutrals?.[name.toUpperCase()]??NAMED_COLORS[name.toUpperCase()]"],
+  // Finished formulas are kept between scenes, which may not share a background.
+  ['let parts=["MathTex"]', 'let parts=["MathTex",WHITE.to_hex(),BLACK.to_hex()]'],
   // Create(group) has to look for an override before it insists on a VMobject.
   ['if(typeof pointwise!="function"){let constructorName','if(typeof pointwise!="function"&&!(mobject&&animationOverrideForMobject(mobject,new.target))){let constructorName'],
   // Older Manim let a group without animations pass, and addons written for it build plenty.

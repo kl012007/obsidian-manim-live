@@ -3,7 +3,6 @@
   position: relative;
   border-radius: var(--radius-m);
   overflow: hidden;
-  background: #000;
 }
 .manim-live-stage canvas {
   display: block;
@@ -24,7 +23,7 @@
   background: transparent;
   box-shadow: none;
   border: 0;
-  color: #fff;
+  color: var(--text-normal);
   cursor: pointer;
 }
 .manim-live-play svg { width: 48px; height: 48px; }

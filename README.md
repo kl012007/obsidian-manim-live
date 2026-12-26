@@ -65,6 +65,14 @@ packages or a server.
 Parts of the standard library are built in (`typing`, `dataclasses`, `enum`, `functools`, `collections` and similar), along with small
 stand-ins for `scipy.optimize`, `networkx`, `xmltodict` and the parts of Pillow that open and resize pictures.
 
+## Background
+
+Scenes use the background of the note they are in, also inside callouts. On a light background Manim's white, black and greys are
+swapped so that nothing disappears; other colours stay as they are. A scene that sets its own background gets Manim's usual colours:
+
+    config.background_color = BLACK          # above the scene, or
+    self.camera.background_color = "#1b2a41"  # inside construct
+
 ## Pictures and other files
 
 Scenes can use files from your vault. Write the name in quotes in the code block, and keep the file next to the note or anywhere

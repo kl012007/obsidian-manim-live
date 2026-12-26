@@ -2,6 +2,7 @@ import { gunzipSync, strFromU8 } from "fflate";
 import compilerGz from "asset:compiler";
 import engineGz from "asset:engine";
 import fontGz from "asset:font";
+import { useBackground } from "./colors.js";
 import { attach, buildScene, needsAddons } from "./addons/index.js";
 import { FileStore, STORE } from "./files.js";
 import sceneFixes from "./fixes/scene.txt";
@@ -94,7 +95,8 @@ export function useFonts(engine, source) {
 export { needsAddons };
 
 /** Run a scene, linking in addon sources (Map of path to Python) when it imports any. */
-export async function runScene(engine, source, addons, canvas, { files, ...options }) {
+export async function runScene(engine, source, addons, canvas, { files, background, ...options }) {
+  useBackground(engine.wanim, background);
   linked = null;
   // Wanim only knows one module per import statement.
   source = source.replace(/^([ \t]*)import[ \t]+([\w. \t]+(?:,[\w. \t]+)+)(?=\r?$|#)/gm, (_, indent, list) => list.split(",").map((m) => `${indent}import ${m.trim()}`).join("\n"));

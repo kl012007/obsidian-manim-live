@@ -1,4 +1,5 @@
 import { MarkdownRenderChild, setIcon } from "obsidian";
+import { backgroundOf, isDark, picksBackground } from "./colors.js";
 import { readFiles } from "./files.js";
 import { loadEngine, needsAddons, runScene, useFonts } from "./runtime.js";
 
@@ -65,9 +66,25 @@ export class ManimPlayer extends MarkdownRenderChild {
       this.visible = entry.isIntersecting;
       // Off screen: stop burning battery.
       if (!this.visible && this.abort) this.stop();
-      else if (this.visible) this.plugin.queue.autoplayNext();
+      else if (this.visible) {
+        this.followTheme();
+        this.plugin.queue.autoplayNext();
+      }
     }, { threshold: 0.01 });
     this.observer.observe(this.stage);
+    this.registerEvent(this.plugin.app.workspace.on("css-change", () => this.followTheme()));
+  }
+
+  /** A frame drawn for the old theme would stand out, so offer to play it again. */
+  async followTheme() {
+    // Obsidian takes notes apart while scrolling; what comes back into view is checked again.
+    if (!this.background || !this.containerEl.isConnected || String(backgroundOf(this.containerEl)) === String(this.background)) return;
+    await this.stop();
+    this.background = null;
+    this.hasRun = false;
+    this.resetCanvas();
+    this.setRunning(false);
+    this.plugin.queue.autoplayNext();
   }
 
   onunload() {
@@ -130,11 +147,13 @@ export class ManimPlayer extends MarkdownRenderChild {
       const addons = needsAddons(this.source) ? await this.plugin.addons().read(this.source) : new Map();
       const files = await readFiles(this.plugin.app, this.source, this.notePath);
       if (signal.aborted) return;
+      this.background = picksBackground(this.source, addons) ? null : backgroundOf(this.containerEl);
       await runScene(engine, this.source, addons, this.canvas, {
         files,
+        background: this.background,
         quality: this.plugin.quality(),
         fps: this.plugin.settings.fps,
-        theme: document.body.hasClass("theme-dark") ? "dark" : "light",
+        theme: isDark(this.background ?? [0, 0, 0]) ? "dark" : "light",
         signal,
         onScene: (name) => this.status.setText(name),
         onSceneReady: (scene) => {
