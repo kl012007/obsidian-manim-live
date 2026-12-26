@@ -17,14 +17,16 @@ To install by hand, copy `main.js`, `manifest.json` and `styles.css` from the
 
 ## Use
 
-Write normal Manim in a `manim` code block and tap play. For 51 ready-made scenes, download
+Write normal Manim in a `manim` code block and tap play. For 54 ready-made scenes, download
 [demo.md](https://github.com/kl012007/obsidian-manim-live/releases/latest/download/demo.md) and put it in your vault.
 
 ## Addons
 
-Scenes can import extra Python packages, on desktop and mobile. Open Settings → Manim Live → Addons and either:
+Scenes can import extra Python packages, on desktop and mobile. There are three ways to add them:
 
-- type a PyPI name such as `manim-circuit` and press Install, or
+- open a note and run **Manim Live: Install missing addons for this note** from the command palette. It checks every
+  `manim` block in the note and installs the addons you do not have yet;
+- type a PyPI name such as `manim-circuit` under Settings → Manim Live → Addons and press Install;
 - put your own `.py` file or package folder in the addons folder (`Manim Addons` in your vault by default).
 
 Then import it as usual:
@@ -36,8 +38,12 @@ Then import it as usual:
         def construct(self):
             self.play(Create(Resistor(3)))
 
-Installing downloads one file from pypi.org and checks it against PyPI's checksum. Nothing is downloaded unless you
-press Install, and addons work offline afterwards. A package's own dependencies are not installed for you.
+Installing downloads one file per package from pypi.org and checks it against PyPI's checksum. Nothing is downloaded unless
+you run the command or press Install, and addons work offline afterwards.
+
+The command installs the packages listed below straight away. For other packages whose name starts with `manim` it asks first,
+because anyone can publish on PyPI. Anything else, such as `cv2`, is only reported. A package's own dependencies are not
+installed, unless they are in the list too.
 
 These packages have been tried with at least one scene each. That is not a promise that every feature works.
 
@@ -49,13 +55,26 @@ These packages have been tried with at least one scene each. That is not a promi
 | manim-neural-network, manim-sequence-diagram | |
 | manim-play-timeline, manim-extras | |
 | manim-rubikscube | The solver needs `kociemba`, which is not included |
+| manim-ml | Feed-forward, convolutional, pooling, embedding, image and dropout layers. Long 3D scenes are slow on weak devices. The diffusion, decision tree and `Code` parts do not work |
+| manim-automata | Reads JFLAP `.jff` files from your vault. The package's own push-down class draws its rules but does not run them |
 | manim-physics | Fields, waves and pendulum drawings. `SpaceScene` needs `pymunk` and `Lens` needs `shapely`, so neither works |
 
-These do not work: manim-ml, manim-automata, manim-chemistry, manim-tikz, manim-voiceover, manim-slides, and anything else that
-needs compiled code, LaTeX packages, files on disk or a server.
+These do not work: manim-chemistry, manim-tikz, manim-voiceover, manim-slides, and anything else that needs compiled code, LaTeX
+packages or a server.
 
 Parts of the standard library are built in (`typing`, `dataclasses`, `enum`, `functools`, `collections` and similar), along with small
-stand-ins for `scipy.optimize` and `networkx`.
+stand-ins for `scipy.optimize`, `networkx`, `xmltodict` and the parts of Pillow that open and resize pictures.
+
+## Pictures and other files
+
+Scenes can use files from your vault. Write the name in quotes in the code block, and keep the file next to the note or anywhere
+else in the vault:
+
+    photo = ImageMobject("photo.png")
+    machine = ManimAutomaton(xml_file="machine.jff")
+
+Pictures (`png`, `jpg`, `gif`, `webp`, `bmp`) are shrunk to 1024 pixels. `open()` reads `jff`, `xml`, `json`, `csv`, `tsv`, `txt`, `md`
+and `svg` files. Writing with `open()` stays in memory and is gone when the scene ends.
 
 ## Limits
 

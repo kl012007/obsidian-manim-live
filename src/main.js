@@ -1,4 +1,5 @@
-import { Notice, Platform, Plugin, PluginSettingTab, Setting } from "obsidian";
+import { MarkdownView, Notice, Platform, Plugin, PluginSettingTab, Setting } from "obsidian";
+import { installMissing } from "./addons/missing.js";
 import { AddonFolder } from "./addons/vault.js";
 import { ManimPlayer, PlayerQueue } from "./player.js";
 import { releaseEngine } from "./runtime.js";
@@ -11,7 +12,20 @@ export default class ManimLivePlugin extends Plugin {
     this.queue = new PlayerQueue();
     this.addSettingTab(new ManimLiveSettings(this.app, this));
     this.registerMarkdownCodeBlockProcessor("manim", (source, el, ctx) => {
-      ctx.addChild(new ManimPlayer(el, source, this));
+      ctx.addChild(new ManimPlayer(el, source, this, ctx.sourcePath));
+    });
+    this.addCommand({
+      id: "install-missing-addons",
+      name: "Install missing addons for this note",
+      checkCallback: (checking) => {
+        const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+        if (!view || this.installing) return false;
+        if (!checking) {
+          this.installing = true;
+          installMissing(this.app, this.addons(), view.getViewData()).finally(() => (this.installing = false));
+        }
+        return true;
+      },
     });
     this.register(async () => {
       const players = [...this.queue.players];

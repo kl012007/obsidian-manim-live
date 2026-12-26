@@ -1,4 +1,5 @@
 import { MarkdownRenderChild, setIcon } from "obsidian";
+import { readFiles } from "./files.js";
 import { loadEngine, needsAddons, runScene, useFonts } from "./runtime.js";
 
 const SIZES = { "-ql": [854, 480], "-qm": [1280, 720], "-qh": [1920, 1080] };
@@ -27,8 +28,9 @@ export class PlayerQueue {
 }
 
 export class ManimPlayer extends MarkdownRenderChild {
-  constructor(el, source, plugin) {
+  constructor(el, source, plugin, notePath) {
     super(el);
+    this.notePath = notePath;
     this.source = source;
     this.plugin = plugin;
     this.visible = false;
@@ -126,8 +128,10 @@ export class ManimPlayer extends MarkdownRenderChild {
       useFonts(engine, this.source);
       this.status.setText("Preparing…");
       const addons = needsAddons(this.source) ? await this.plugin.addons().read(this.source) : new Map();
+      const files = await readFiles(this.plugin.app, this.source, this.notePath);
       if (signal.aborted) return;
       await runScene(engine, this.source, addons, this.canvas, {
+        files,
         quality: this.plugin.quality(),
         fps: this.plugin.settings.fps,
         theme: document.body.hasClass("theme-dark") ? "dark" : "light",

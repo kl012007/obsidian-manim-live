@@ -3,6 +3,7 @@ import compilerGz from "asset:compiler";
 import engineGz from "asset:engine";
 import fontGz from "asset:font";
 import { attach, buildScene, needsAddons } from "./addons/index.js";
+import { FileStore, STORE } from "./files.js";
 import sceneFixes from "./fixes/scene.txt";
 
 const CJK_FONT = "https://cdn.jsdelivr.net/npm/@fontsource/noto-serif-sc@4.5.12/files/noto-serif-sc-chinese-simplified-400-normal.woff";
@@ -93,10 +94,12 @@ export function useFonts(engine, source) {
 export { needsAddons };
 
 /** Run a scene, linking in addon sources (Map of path to Python) when it imports any. */
-export async function runScene(engine, source, files, canvas, options) {
+export async function runScene(engine, source, addons, canvas, { files, ...options }) {
   linked = null;
+  // Wanim only knows one module per import statement.
+  source = source.replace(/^([ \t]*)import[ \t]+([\w. \t]+(?:,[\w. \t]+)+)(?=\r?$|#)/gm, (_, indent, list) => list.split(",").map((m) => `${indent}import ${m.trim()}`).join("\n"));
   if (needsAddons(source)) {
-    linked = await buildScene(frame.contentWindow.RapydScript, source, files, {
+    linked = await buildScene(frame.contentWindow.RapydScript, source, addons, {
       math: engine.MATH_PUBLIC, random: engine.RANDOM_PUBLIC, itertools: engine.ITERTOOLS_PUBLIC,
     });
     source = linked.source;
@@ -105,5 +108,10 @@ export async function runScene(engine, source, files, canvas, options) {
   } else if (NEEDS_MATH.test(source)) {
     source += "\n# MathTex\n";
   }
-  return engine.runPythonOnCanvas(source, canvas, options);
+  const store = (window[STORE] = new FileStore(files));
+  try {
+    return await engine.runPythonOnCanvas(source, canvas, options);
+  } finally {
+    if (window[STORE] === store) delete window[STORE];
+  }
 }

@@ -1,7 +1,7 @@
 # Manim Live showcase
 
 Tap play on any block. One scene plays at a time, and a scene stops when you scroll it off screen.
-Everything here runs on your device. Only the last section needs [addons](#Addons). Made for Manim Live 1.2.1 or newer.
+Everything here runs on your device. Only the last section needs [addons](#Addons). Made for Manim Live 1.3.0 or newer.
 
 **Jump to:** [Basics](#Basics) · [Text and maths](#Text%20and%20maths) · [Graphs](#Graphs) · [Geometry](#Geometry) · [Motion](#Motion) · [Algorithms](#Algorithms) · [Physics](#Physics) · [Linear algebra and data](#Linear%20algebra%20and%20data) · [3D](#3D) · [Interactive](#Interactive) · [Addons](#Addons)
 
@@ -997,7 +997,7 @@ class Orbit(InteractiveThreeDScene):
 
 ## Addons
 
-Install these first under Settings → Manim Live → Addons. Type each name and press Install.
+These need extra packages. Open the command palette and run **Manim Live: Install missing addons for this note** to get them all.
 
 ### A circuit
 
@@ -1116,4 +1116,82 @@ class Charges(Scene):
         self.play(FadeIn(plus), FadeIn(minus))
         self.play(FadeIn(field))
         self.wait(0.5)
+```
+
+### Neural network
+
+Needs `manim-ml`.
+
+```manim
+from manim import *
+from manim_ml.neural_network import *
+from manim_ml.neural_network.animations.dropout import make_neural_network_dropout_animation
+
+class Network(ThreeDScene):
+    def construct(self):
+        nn = NeuralNetwork(
+            [FeedForwardLayer(n, rectangle_color=BLUE) for n in [3, 5, 3, 5, 4]],
+            layer_spacing=0.4,
+        )
+        nn.scale(1.6)
+        nn.move_to(ORIGIN)
+        self.play(FadeIn(nn))
+        self.play(make_neural_network_dropout_animation(nn, dropout_rate=0.25, do_forward_pass=True))
+        self.wait(0.5)
+```
+
+### Convolutional network
+
+Needs `manim-ml`.
+
+```manim
+from manim import *
+from manim_ml.neural_network import *
+
+class Convolution(ThreeDScene):
+    def construct(self):
+        nn = NeuralNetwork(
+            [
+                Convolutional2DLayer(1, 7, 3, filter_spacing=0.32),
+                Convolutional2DLayer(3, 5, 3, filter_spacing=0.32, activation_function="ReLU"),
+                FeedForwardLayer(3, activation_function="Sigmoid"),
+            ],
+            layer_spacing=0.25,
+        )
+        nn.scale(1.8)
+        nn.move_to(ORIGIN)
+        self.add(nn)
+        self.play(nn.make_forward_pass_animation(), run_time=10)
+        self.wait(0.5)
+```
+
+### Finite state machine
+
+Needs `manim-automata`.
+
+```manim
+from manim import *
+from manim_automata import *
+
+class Machine(MovingCameraScene):
+    def construct(self):
+        # Usually you would save this from JFLAP and write xml_file="machine.jff".
+        machine = ManimAutomaton(json_template={"structure": {"type": "fa", "automaton": {
+            "state": [
+                {"@id": "0", "@name": "even", "x": "0", "y": "0", "initial": None, "final": None},
+                {"@id": "1", "@name": "odd", "x": "200", "y": "0"},
+            ],
+            "transition": [
+                {"from": "0", "to": "1", "read": "1"},
+                {"from": "1", "to": "0", "read": "1"},
+                {"from": "0", "to": "0", "read": "0"},
+                {"from": "1", "to": "1", "read": "0"},
+            ],
+        }}})
+        self.camera.frame.set(width=machine.width + 14).move_to(machine).shift(UP * 2)
+        word = machine.construct_automaton_input("1010").next_to(machine, UP, buff=2)
+        self.play(FadeIn(machine), FadeIn(word))
+        for sequence in machine.play_string(word):
+            for step in sequence:
+                self.play(step, run_time=0.4)
 ```

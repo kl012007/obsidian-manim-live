@@ -64,7 +64,7 @@ function __wan_mod(name, lazy) {
   if (["numpy", "math", "random", "itertools"].indexOf(parts[0]) >= 0) {
     return parts.slice(1).reduce(function (o, k) { return o[k]; }, __import__(parts[0]));
   }
-  var err = new ImportError("No module named '" + name + "'. Install it under Settings → Manim Live → Addons. Libraries that need compiled code cannot run here.");
+  var err = new ImportError("No module named '" + name + "'. " + (/^manim/i.test(name) ? "Run “Install missing addons for this note” from the command palette, or install it" : "Install it") + " under Settings → Manim Live → Addons. Libraries that need compiled code cannot run here.");
   if (lazy) return __wan_absent(name, err);
   throw err;
 }
@@ -90,6 +90,7 @@ function __wan_manim() {
   }
   return __wan_manim.ns;
 }
+Object.defineProperty(window, "manim", { get: __wan_manim, set: function () {}, configurable: true });
 /** `from pkg import name`, where name may be an attribute or a submodule. */
 function __wan_from(pkg, name, lazy) {
   var ns = __wan_mod(pkg, lazy);
@@ -187,13 +188,39 @@ function __wan_class(raw, bases, classmethods, members, hasInit, fields) {
     return cls.prototype.isPrototypeOf(x) || (typeof c === "function" && __wan_mro(c).indexOf(cls) >= 0);
   } });
 
+  // The engine turns objects into text the JavaScript way: MathTex(rule) has to use rule.__str__().
+  if (Object.prototype.hasOwnProperty.call(proto, "__str__") && proto.toString === Object.prototype.toString) Object.defineProperty(proto, "toString", { value: function () { return this.__str__(); }, configurable: true, writable: true });
+  // Mobjects answer to get_x() and set_x() for any attribute x, unless a method has that name.
+  if (proto instanceof Mobject && bases.some(__wan_isnative)) __wan_accessors.forEach(function (k) {
+    if (k in proto) return;
+    var name = k.slice(4), put = function (self, v) { Object.defineProperty(self, k, { value: v, configurable: true, writable: true, enumerable: true }); };
+    Object.defineProperty(proto, k, {
+      configurable: true,
+      get: function () {
+        var self = this;
+        if (k[0] === "s") return function (v) { self[name] = v; return self; };
+        return self[name] === undefined ? undefined : function () { return self[name]; };
+      },
+      set: function (v) { put(this, v); },
+    });
+  });
+  // `self.color = c` always means VMobject.set_color, even where a class has its own.
+  if (Object.prototype.hasOwnProperty.call(proto, "set_color") && proto instanceof VMobject && !Object.prototype.hasOwnProperty.call(proto, "color")) {
+    Object.defineProperty(proto, "color", {
+      configurable: true,
+      get: function () { return this.get_color(); },
+      set: function (v) { VMobject.prototype.set_color.call(this, v); },
+    });
+  }
+
   // Iteration protocol: __iter__/__next__, or __getitem__ and __len__ like a sequence.
   if (Object.prototype.hasOwnProperty.call(proto, "__iter__") || !proto[Symbol.iterator] && proto.__getitem__ && proto.__len__) {
     Object.defineProperty(proto, Symbol.iterator, { configurable: true, writable: true, value: function () {
       var self = this;
       if (!self.__iter__) { var i = 0; return { next: function () { return i < self.__len__() ? { value: self.__getitem__(i++), done: false } : { value: undefined, done: true }; } }; }
       var it = self.__iter__();
-      if (typeof it.next === "function" && it !== self) return it;
+      // Asking a mobject for an attribute it lacks raises, so look before reading.
+      if (it !== self && "next" in it && typeof it.next === "function") return it;
       if (it !== self && typeof it[Symbol.iterator] === "function") return it[Symbol.iterator]();
       return { next: function () {
         try { return { value: it.__next__(), done: false }; }
@@ -299,7 +326,17 @@ function __wan_class(raw, bases, classmethods, members, hasInit, fields) {
 function __wan_isclass(f) {
   return Object.prototype.hasOwnProperty.call(f, "__wan_mro__") || f.__wrapped_native__ !== undefined || /^class\b/.test(Function.prototype.toString.call(f));
 }
-function __wan_static(c) { return c; }
+/** `VGroup.__init__(self, ...)`, spelled out by classes with several parents. */
+var __wan_statics = new Map();
+function __wan_static(c) {
+  if (typeof c !== "function" || !c.__wrapped_native__) return c;
+  if (!__wan_statics.has(c)) {
+    var init = __wan_nativeinit(c, c.prototype.__init__), own = Object.create(c);
+    Object.defineProperty(own, "__init__", { value: __wan_copymeta(function (self) { return init.apply(self, Array.prototype.slice.call(arguments, 1)); }, init, ["self"]) });
+    __wan_statics.set(c, own);
+  }
+  return __wan_statics.get(c);
+}
 
 function __wan_makeenum(cls, proto, members) {
   var list = [];
@@ -362,6 +399,8 @@ function __wan_nativeinit(C, plain) {
     at = 0;
   }
   var rest = mro.length > at + 1 ? mro.slice(at + 1) : null;
+  // A native class's own ancestors come straight after it; they are not listed in the order.
+  if (rest && __wan_isnative(cls)) rest = null;
   return new Proxy(Object.create(null), { get: function (_, name) {
     var protos = rest ? rest.map(function (c) { return c.prototype; }) : [Object.getPrototypeOf(cls.prototype)];
     for (var i = 0; i < protos.length; i++) {
@@ -389,7 +428,7 @@ function __wan_merge() {
     var d = arguments[i];
     if (d === null || d === undefined) continue;
     if (d instanceof Map || (typeof d.items === "function" && d.jsmap)) {
-      for (var e of d.items()) out[e[0]] = e[1];
+      for (var e of d.items()) out[__wan_k(e[0])] = e[1];
     } else Object.keys(d).forEach(function (k) { out[k] = d[k]; });
   }
   return ρσ_dict_methods(out);
@@ -531,8 +570,83 @@ function __wan_vectorise(v) {
   var f = window[k];
   if (typeof f === "function") window[k] = __wan_patched[k] = __wan_copymeta(function () { return __wan_vectorise(f.apply(this, arguments)); }, f, []);
 });
-// There is no file system behind a scene.
-window.open = function (path) { throw new FileNotFoundError("No such file: '" + path + "'"); };
+/** Pixels for the PIL shim: {width, height, mode, data}, data being RGBA bytes. */
+var __wan_picture = {
+  open: function (path) {
+    var file = __wan_files && __wan_files.picture(path);
+    if (!file) throw __wan_nofile(path);
+    return file;
+  },
+  array: function (p) {
+    var n = { L: 1, "1": 1, LA: 2, RGB: 3 }[p.mode] || 4, size = p.width * p.height;
+    var out = __import__("numpy").zeros(n === 1 ? [p.height, p.width] : [p.height, p.width, n], "uint8");
+    for (var i = 0; i < size; i++) for (var c = 0; c < n; c++) out.data[i * n + c] = p.data[i * 4 + (n === 2 && c ? 3 : c)];
+    return out;
+  },
+  from: function (array, mode) {
+    var a = array && array.shape ? array : __wan_arr(array), n = a.shape[2] || 1, h = a.shape[0], w = a.shape[1];
+    var from = a.flatten().tolist(), data = new Uint8ClampedArray(w * h * 4);
+    for (var i = 0; i < w * h; i++) {
+      for (var c = 0; c < 3; c++) data[i * 4 + c] = from[i * n + (n > 2 ? c : 0)];
+      data[i * 4 + 3] = n === 4 ? from[i * n + 3] : n === 2 ? from[i * n + 1] : 255;
+    }
+    return { width: w, height: h, mode: typeof mode === "string" ? mode : ["L", "LA", "RGB", "RGBA"][n - 1], data: data };
+  },
+  convert: function (p, mode) {
+    var data = new Uint8ClampedArray(p.data);
+    if (mode === "L" || mode === "LA" || mode === "1") for (var i = 0; i < data.length; i += 4) {
+      var v = Math.round((data[i] * 299 + data[i + 1] * 587 + data[i + 2] * 114) / 1000);
+      data[i] = data[i + 1] = data[i + 2] = mode === "1" ? (v < 128 ? 0 : 255) : v;
+    }
+    return { width: p.width, height: p.height, mode: mode, data: data };
+  },
+  /** Averages the source pixels each new pixel covers, or takes the nearest. */
+  resize: function (p, w, h, nearest) {
+    var data = new Uint8ClampedArray(w * h * 4);
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+      var x0 = Math.floor(x * p.width / w), x1 = Math.max(x0 + 1, Math.floor((x + 1) * p.width / w));
+      var y0 = Math.floor(y * p.height / h), y1 = Math.max(y0 + 1, Math.floor((y + 1) * p.height / h));
+      if (nearest) { x1 = x0 + 1; y1 = y0 + 1; }
+      for (var c = 0; c < 4; c++) {
+        var sum = 0;
+        for (var v = y0; v < y1; v++) for (var u = x0; u < x1; u++) sum += p.data[(v * p.width + u) * 4 + c];
+        data[(y * w + x) * 4 + c] = sum / (x1 - x0) / (y1 - y0);
+      }
+    }
+    return { width: w, height: h, mode: p.mode, data: data };
+  },
+  crop: function (p, box) {
+    var w = box[2] - box[0], h = box[3] - box[1], data = new Uint8ClampedArray(w * h * 4);
+    for (var y = 0; y < h; y++) for (var x = 0; x < w * 4; x++) data[y * w * 4 + x] = p.data[((y + box[1]) * p.width + box[0]) * 4 + x];
+    return { width: w, height: h, mode: p.mode, data: data };
+  },
+};
+/** xmltodict.parse(): attributes as "@name", repeated tags as a list, empty tags as None. */
+function __wan_xml(text) {
+  var doc = new DOMParser().parseFromString(text, "application/xml");
+  if (doc.querySelector("parsererror")) throw __wan_error("ValueError", "This file is not valid XML.");
+  var read = function (el) {
+    var out = {}, any = false, words = "";
+    var put = function (k, v) {
+      any = true;
+      if (!Object.prototype.hasOwnProperty.call(out, k)) out[k] = v;
+      else if (Array.isArray(out[k]) && out[k].__wan_many__) out[k].push(v);
+      else Object.defineProperty(out[k] = ρσ_list_constructor([out[k], v]), "__wan_many__", { value: true });
+    };
+    Array.prototype.forEach.call(el.attributes, function (a) { put("@" + a.name, a.value); });
+    Array.prototype.forEach.call(el.childNodes, function (n) {
+      if (n.nodeType === 1) put(n.nodeName, read(n));
+      else if (n.nodeType === 3 || n.nodeType === 4) words += n.nodeValue;
+    });
+    words = words.trim();
+    if (!any) return words || null;
+    if (words) out["#text"] = words;
+    return out;
+  };
+  var root = {};
+  root[doc.documentElement.nodeName] = read(doc.documentElement);
+  return root;
+}
 function __wan_iadd(a, b) {
   if (Array.isArray(a) && b !== null && typeof b === "object" && !(b.constructor && b.shape)) {
     for (var x of b) a.push(x);
@@ -591,6 +705,28 @@ function __wan_attrs(self) {
     var at = pick(i, a.length)[0];
     return a.slice(0, at).concat(add, a.slice(at));
   });
+  var option = function (args, k, name) {
+    var last = args[args.length - 1];
+    return __wan_iskw(last) ? last[name] !== undefined ? last[name] : k < args.length - 1 ? args[k] : undefined : args[k];
+  };
+  var repeat = np.repeat;
+  np.repeat = function (a, n) {
+    var axis = option(arguments, 2, "axis");
+    a = a && a.shape ? a : __wan_arr(a);
+    if (axis === undefined || axis === null) { a = a.flatten(); axis = 0; }
+    var at = axis < 0 ? axis + a.shape.length : axis, times = option(arguments, 1, "repeats"), list = [];
+    for (var i = 0; i < a.shape[at]; i++) for (var k = 0; k < (typeof times === "number" ? times : __wan_vec(times)[i]); k++) list.push(i);
+    return np.take(a, __wan_arr(list).astype("int32"), at);
+  };
+  if (repeat) __wan_copymeta(np.repeat, repeat, []);
+  np.rollaxis = function (a, axis) {
+    var start = option(arguments, 2, "start") || 0, order = a.shape.map(function (_, i) { return i; });
+    if (axis < 0) axis += order.length;
+    if (start < 0) start += order.length;
+    order.splice(axis, 1);
+    order.splice(axis < start ? start - 1 : start, 0, axis);
+    return np.transpose(a, order);
+  };
   patch("delete", function (a, i) { var out = pick(i, a.length); return a.filter(function (_, k) { return out.indexOf(k) < 0; }); });
 })();
 
@@ -609,8 +745,93 @@ var __wan_instanceof0 = ρσ_instanceof;
   }
   return __wan_instanceof0.apply(this, arguments);
 };
-/** A tuple used as a dictionary key: spelled the way the runtime turns a list into one. */
-function __wan_key() { return String(Array.prototype.slice.call(arguments)); }
+/**
+ * Dictionaries are plain objects here, so JavaScript turns every key into a string. Tuples and
+ * objects get a spelling of their own that iterating over the dictionary turns back.
+ */
+var __wan_keys0 = new Map();
+function __wan_k(x) {
+  if (x === null || typeof x !== "object" && typeof x !== "function") return x;
+  if (x instanceof String) return String(x);
+  var spell = function (v) {
+    if (typeof v === "string") return JSON.stringify(v);
+    if (v === null || typeof v !== "object" && typeof v !== "function") return String(v);
+    if (Array.isArray(v)) return "(" + v.map(spell).join(",") + ")";
+    if (typeof v.to_hex === "function") return "#" + v.to_hex();
+    if (typeof v.__hash__ === "function" && v.__wan_mro__ === undefined && v.constructor && v.constructor.__wan_mro__) return v.constructor.__name__ + "#" + v.__hash__();
+    return "@" + id(v);
+  };
+  var key = "\u0001" + spell(x);
+  if (!__wan_keys0.has(key)) __wan_keys0.set(key, x);
+  return key;
+}
+function __wan_unk(k) { return typeof k === "string" && k[0] === "\u0001" && __wan_keys0.has(k) ? __wan_keys0.get(k) : k; }
+function __wan_key() { return __wan_k(Array.prototype.slice.call(arguments)); }
+/** What `for k in d` visits. */
+function __wan_dictkeys(d) { return Object.keys(d).map(__wan_unk); }
+/** dict(): from another dictionary, from pairs, or from keywords. */
+function __wan_dict(items) {
+  var args = Array.prototype.slice.call(arguments), kw = __wan_iskw(args[args.length - 1]) ? args.pop() : null, out = {};
+  var from = args[0];
+  if (from && typeof from === "object" && !__wan_isdict(from) && !(from instanceof Map) && !from.jsmap && typeof from[Symbol.iterator] === "function") {
+    for (var pair of from) { var p = Array.from(pair); out[__wan_k(p[0])] = p[1]; }
+  } else if (from) out = __wan_merge(from);
+  return kw ? __wan_merge(out, kw) : out;
+}
+(function () {
+  var define = function (o, name, fn) { Object.defineProperty(o, name, { value: fn, configurable: true, writable: true, enumerable: false }); };
+  var own = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
+  var items = function () { var self = this; return ρσ_list_constructor(Object.keys(self).map(function (k) { return ρσ_list_constructor([__wan_unk(k), self[k]]); })); };
+  var keys = function () { return ρσ_list_constructor(__wan_dictkeys(this)); };
+  // The first argument of each of these is a key.
+  ["get", "pop", "setdefault", "set_default", "__contains__"].forEach(function (name) {
+    var old = Object.prototype[name];
+    if (typeof old === "function") define(Object.prototype, name, function (k) {
+      var args = Array.prototype.slice.call(arguments);
+      args[0] = __wan_k(k);
+      return old.apply(this, args);
+    });
+  });
+  var methods = ρσ_dict_methods;
+  ρσ_dict_methods = function (obj) {
+    var fresh = !own(obj, "__ρσ_dict_methods__");
+    methods(obj);
+    // Its own methods are fixed properties, so hand out an object that can carry better ones.
+    if (!fresh) return obj;
+    var out = {};
+    Object.keys(obj).forEach(function (k) { out[k] = obj[k]; });
+    Object.getOwnPropertyNames(obj).forEach(function (k) {
+      if (own(out, k)) return;
+      var v = obj[k];
+      if (k === "items") v = items;
+      else if (k === "keys") v = keys;
+      else if ((k === "get" || k === "__contains__") && typeof v === "function") v = function (key) {
+        key = __wan_k(key);
+        if (k === "__contains__") return own(this, key);
+        return own(this, key) ? this[key] : arguments[1] === undefined ? null : arguments[1];
+      };
+      define(out, k, v);
+    });
+    // Among these is the mark that tells keywords from an ordinary dictionary.
+    Object.getOwnPropertySymbols(obj).forEach(function (k) { Object.defineProperty(out, k, Object.getOwnPropertyDescriptor(obj, k)); });
+    return out;
+  };
+  ["items", "keys"].forEach(function (name) {
+    if (typeof Object.prototype[name] === "function") define(Object.prototype, name, name === "keys" ? keys : items);
+  });
+  var get = __wan_dict_get, del = ρσ_delitem, set = ρσ_setitem, bound = ρσ_bound_index, iterable = ρσ_Iterable;
+  var isdict = function (o) { return o !== null && typeof o === "object" && !Array.isArray(o) && !(o instanceof Map) && (Object.getPrototypeOf(o) === Object.prototype || own(o, "__ρσ_dict_methods__")); };
+  __wan_dict_get = function (d, k) {
+    var args = Array.prototype.slice.call(arguments);
+    if (isdict(d)) args[1] = __wan_k(k);
+    return get.apply(this, args);
+  };
+  ρσ_delitem = function (o, k) { return del(o, isdict(o) ? __wan_k(k) : k); };
+  ρσ_bound_index = function (k, o) { return isdict(o) ? __wan_k(k) : bound(k, o); };
+  ρσ_setitem = function (o, k, v) { return set(o, isdict(o) ? __wan_k(k) : k, v); };
+  ρσ_Iterable = function (o) { return isdict(o) && typeof o[Symbol.iterator] !== "function" ? __wan_dictkeys(o) : iterable(o); };
+  window.__wan_isdict = isdict;
+})();
 
 /** Just enough of an object-dtype array for grids of mobjects. */
 function __wan_grid(shape, cells) {
@@ -665,9 +886,27 @@ __wan_grid.prototype[Symbol.iterator] = function () {
 (function () {
   var np = __import__("numpy");
   var get = __wan_getitem, set = __wan_setitem, get1 = ρσ_getitem;
-  __wan_getitem = function (o) { return o instanceof __wan_grid ? o.__getitem__.apply(o, Array.prototype.slice.call(arguments, 1)) : get.apply(this, arguments); };
-  __wan_setitem = function (o) { return o instanceof __wan_grid ? o.__setitem__.apply(o, Array.prototype.slice.call(arguments, 1)) : set.apply(this, arguments); };
+  var many = function (args, from, to) { return Array.prototype.slice.call(args, from, to); };
+  __wan_getitem = function (o) { return __wan_isdict(o) && arguments.length > 2 ? ρσ_getitem(o, many(arguments, 1)) : o instanceof __wan_grid ? o.__getitem__.apply(o, Array.prototype.slice.call(arguments, 1)) : get.apply(this, arguments); };
+  __wan_setitem = function (o) { return __wan_isdict(o) && arguments.length > 3 ? ρσ_setitem(o, many(arguments, 1, -1), arguments[arguments.length - 1]) : o instanceof __wan_grid ? o.__setitem__.apply(o, Array.prototype.slice.call(arguments, 1)) : set.apply(this, arguments); };
+  // a[:, order]: pick along that axis, then apply the rest.
+  var getitem = __wan_getitem;
+  __wan_getitem = function (o) {
+    var args = Array.prototype.slice.call(arguments), at;
+    if (o && o.shape && args.length > 2) {
+      var lists = args.map(function (a, i) { return i && a !== null && typeof a === "object" && (Array.isArray(a) || a.shape && a.shape.length === 1); });
+      if (lists.filter(Boolean).length === 1 && (at = lists.indexOf(true)) > 0) {
+        var n = o.shape[at - 1], list = __wan_vec(args[at]).map(function (i) { return i < 0 ? i + n : i; });
+        args[0] = np.take(o, __wan_arr(list).astype("int32"), at - 1);
+        args[at] = __wan_slice(null, null);
+        return getitem.apply(this, args);
+      }
+    }
+    return getitem.apply(this, args);
+  };
   ρσ_getitem = function (o, k) {
+    if (__wan_isdict(o)) arguments[1] = k = __wan_k(k);
+    else if (typeof k === "string" && k[0] === "\u0001") arguments[1] = k = __wan_unk(k);
     if (o instanceof __wan_grid) return o.__getitem__.apply(o, Array.prototype.slice.call(arguments, 1));
     if (typeof k === "string" && Array.isArray(o) && k.indexOf(":") >= 0) return get(o, k);
     var v = get1.apply(this, arguments);
@@ -719,6 +958,49 @@ function id(x) {
   if (typeof obj !== "object" && typeof obj !== "function") return obj[name] !== undefined;
   return name in obj && obj[name] !== undefined;
 };
+/**
+ * @override_animation(Create): Manim looks for an override before it builds the animation, and
+ * hands it the arguments as written. Wanim looks too late, with its own defaults mixed in.
+ */
+(function () {
+  var found = new WeakMap();
+  var lookup = function (mob, native) {
+    var cls = mob.constructor, known = found.get(cls);
+    if (!known) {
+      found.set(cls, known = new Map());
+      var seen = {};
+      for (var p = Object.getPrototypeOf(mob); p && p !== Object.prototype; p = Object.getPrototypeOf(p)) {
+        Object.getOwnPropertyNames(p).forEach(function (k) {
+          if (Object.prototype.hasOwnProperty.call(seen, k)) return;
+          seen[k] = true;
+          var d = Object.getOwnPropertyDescriptor(p, k), fn = d && d.value;
+          if (typeof fn === "function" && fn.__wan_overrides__ && !known.has(fn.__wan_overrides__)) known.set(fn.__wan_overrides__, fn);
+        });
+      }
+    }
+    return known.get(native);
+  };
+  var intercepted = new Set();
+  override_animation = __wan_patched.override_animation = function (cls) {
+    var native = cls.__wrapped_native__ || cls;
+    if (cls.__wrapped_native__ && !intercepted.has(native)) {
+      intercepted.add(native);
+      var W = function (mob) {
+        var fn = mob instanceof Mobject && lookup(mob, native);
+        if (!fn) return cls.apply(this, arguments);
+        var args = Array.prototype.slice.call(arguments, 1);
+        return __wan_iskw(args[args.length - 1]) ? ρσ_interpolate_kwargs.call(mob, fn, args) : fn.apply(mob, args);
+      };
+      Object.getOwnPropertyNames(cls).forEach(function (k) { if (["length", "name", "prototype", "arguments", "caller"].indexOf(k) < 0) W[k] = cls[k]; });
+      W.prototype = cls.prototype;
+      Object.keys(window).forEach(function (k) { if (window[k] === cls) window[k] = __wan_patched[k] = W; });
+    }
+    return function (fn) {
+      Object.defineProperty(fn, "__wan_overrides__", { value: native, configurable: true });
+      return fn;
+    };
+  };
+})();
 /** Wanim calls an override with the mobject as an argument; compiled methods read it from `this`. */
 (function () {
   var plain = override_animate;
@@ -758,12 +1040,16 @@ var __wan_in0 = ρσ_in;
       return typeof x.__eq__ === "function" && x.__eq__(y) === true;
     });
   }
-  if (Array.isArray(x) && xs && Object.getPrototypeOf(xs) === Object.prototype) return Object.prototype.hasOwnProperty.call(xs, String(x));
+  if (x !== null && typeof x === "object" && __wan_isdict(xs)) return Object.prototype.hasOwnProperty.call(xs, __wan_k(x));
   return __wan_in0(x, xs);
 };
 // numpy functions accept lists; Wanim's insist on arrays.
 (function () {
   var np = __import__("numpy");
+  ["array", "asarray"].forEach(function (name) {
+    var make = np[name];
+    np[name] = __wan_copymeta(function (x) { return x && typeof x.__array__ === "function" ? x.__array__() : make.apply(this, arguments); }, make, []);
+  });
   Object.keys(np).forEach(function (name) {
     var f = np[name];
     if (typeof f !== "function" || /^[A-Z]/.test(name) || name === "array" || name === "asarray" || __wan_isclass(f)) return;
@@ -800,9 +1086,9 @@ var __wan_in0 = ρσ_in;
 (function () {
   var fill = {
     next: function (it, fallback) {
-      var many = typeof it.next !== "function" && typeof it.__next__ !== "function";
+      var many = !("next" in it) && !("__next__" in it);
       // Generator expressions are lists here, so next() on one means its first item.
-      var step = many ? it[Symbol.iterator]().next() : it.next ? it.next() : { value: it.__next__(), done: false };
+      var step = many ? it[Symbol.iterator]().next() : "next" in it ? it.next() : { value: it.__next__(), done: false };
       if (!step.done) return step.value;
       if (arguments.length > 1) return fallback;
       throw new StopIteration();

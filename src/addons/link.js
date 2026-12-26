@@ -302,6 +302,18 @@ const COMPILE = {
 
 const compiled = new Map();
 
+/** Corrections to compiled code, mostly routing dictionary keys through the prelude. */
+export function touchUp(js) {
+  return js
+    // The compiler takes PIL's Image for the browser's.
+    .replace(/\bImage\.prototype\.(?!__)(\w+)\.call\(/g, "Image.$1(")
+    .replace(/\[\(typeof ([^\n]+?) === "number" && \1 < 0\) \? ([^\n]+?)\.length \+ \1 : \1\] = /g,
+      '[(typeof $1 === "number" && $1 < 0) ? $2.length + $1 : __wan_k($1)] = ')
+    .replace(/^(\s*\u03c1\u03c3_(?:d|Result))\[(?!["'\d])([^\n]+?)\] = /gm, "$1[__wan_k($2)] = ")
+    .replace(/: Object\.keys\((\u03c1\u03c3_Iter\d*)\)\)/g, ": __wan_dictkeys($1))")
+    .replace(/(^|[^\w.$])dict\(/gm, "$1__wan_dict(");
+}
+
 /** Compile addon modules to JS that registers them with the prelude. */
 export async function compileModules(compiler, modules) {
   let out = "";
@@ -309,7 +321,7 @@ export async function compileModules(compiler, modules) {
     // Replaying a scene recompiles only what changed.
     let js = compiled.get(m.code);
     if (js === undefined) try {
-      js = await compiler.compile(m.code, `${m.name}.py`, COMPILE);
+      js = touchUp(await compiler.compile(m.code, `${m.name}.py`, COMPILE));
       compiled.set(m.code, js);
     } catch (e) {
       const at = e?.line ? `\n    ${m.code.split("\n")[e.line - 1]?.trim()}` : "";

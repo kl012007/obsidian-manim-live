@@ -83,7 +83,8 @@ export class AddonFolder {
 /** Never write outside the addons folder, whatever the archive says. */
 const isSafe = (name) => !/^[/\\]|\\|:/.test(name) && !name.split("/").includes("..");
 
-function topImports(text) {
+/** Top-level names of the modules some Python code imports. */
+export function topImports(text) {
   const names = new Set();
   for (const [, from, list] of text.matchAll(/^[ \t]*(?:from[ \t]+([A-Za-z_]\w*)[.\w]*[ \t]+import\b|import[ \t]+([^#\n;]+))/gm)) {
     for (const m of from ? [from] : list.split(",")) names.add(m.trim().split(/[.\s]/)[0]);

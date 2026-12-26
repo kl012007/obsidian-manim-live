@@ -1,4 +1,5 @@
 // Runs in the scene's own window, before the scene and any addons.
+var __file__ = "/scene.py";
 (function () {
   // Python's type() and isinstance() for values that are plain JavaScript underneath.
   var type0 = ρσ_type, instanceof0 = ρσ_instanceof;
@@ -54,3 +55,34 @@
     Object.defineProperty(window, "rate_functions", { value: module, configurable: true, writable: true });
   }
 })();
+
+// Files: whatever the scene names in quotes was read from the vault before it started.
+var __wan_files = parent[Symbol.for("manim-live.files")];
+function __wan_nofile(path) {
+  var message = "No such file in this vault: " + path + ". Put it next to the note, and write its name in quotes in this code block.";
+  var error = typeof FileNotFoundError === "function" ? new FileNotFoundError(message) : new Error(message);
+  if (!error.message) error.message = message;
+  return error;
+}
+window.open = function (path, mode) {
+  path = String(path);
+  mode = typeof mode === "string" ? mode : "r";
+  var text = __wan_files ? __wan_files.text(path) : null, writes = /[wax]/.test(mode), at = 0;
+  if (text === null && !writes) throw __wan_nofile(path);
+  if (text === null || /[wx]/.test(mode)) text = "";
+  var file = {
+    name: path, mode: mode,
+    read: function () { var rest = text.slice(at); at = text.length; return rest; },
+    readline: function () { var end = text.indexOf("\n", at); end = end < 0 ? text.length : end + 1; var line = text.slice(at, end); at = end; return line; },
+    readlines: function () { var out = [], line; while ((line = file.readline())) out.push(line); return ρσ_list_constructor(out); },
+    write: function (s) { text += s; if (__wan_files) __wan_files.write(path, text); return s.length; },
+    writelines: function (lines) { for (var line of lines) file.write(line); },
+    seek: function (n) { at = n; },
+    close: function () {},
+    __enter__: function () { return file; },
+    __exit__: function () { return false; },
+  };
+  file[Symbol.iterator] = function () { return file.readlines()[Symbol.iterator](); };
+  if (writes) file.write("");
+  return file;
+};
