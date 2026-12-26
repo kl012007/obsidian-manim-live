@@ -80,7 +80,8 @@ and `svg` files. Writing with `open()` stays in memory and is gone when the scen
 
 - This is a reimplementation of the ManimCE API, not ManimCE. Some scenes will look different or fail.
 - Other Python packages have to be added as addons, and must be pure Python.
-- One scene plays at a time, and scenes stop when scrolled off screen.
+- One scene plays at a time, and scenes stop when scrolled off screen. Autoplay leaves out scenes behind an open window, such as a
+  presentation, until it closes.
 - Chinese/Japanese text downloads a font on first use. Apart from installing addons, everything else works offline.
 - Code blocks and addons run with access to your vault. Only play code and install addons you trust.
 

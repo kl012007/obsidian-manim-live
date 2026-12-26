@@ -8,6 +8,8 @@ const SIZES = { "-ql": [854, 480], "-qm": [1280, 720], "-qh": [1920, 1080] };
 export class PlayerQueue {
   active = null;
   players = new Set();
+  // Nothing tells a scene that the modal covering it closed, so watch the page while one waits for that.
+  covers = new MutationObserver(() => this.autoplayNext());
 
   async start(player) {
     const previous = this.active;
@@ -22,8 +24,19 @@ export class PlayerQueue {
   }
 
   autoplayNext() {
-    if (this.active) return;
-    for (const p of this.players) if (p.wantsAutoplay()) return void p.run();
+    this.covers.disconnect();
+    // A scene that autoplay started behind a modal makes way for one inside that modal, and may autoplay again later.
+    const cover = this.active?.auto && this.active.coveredBy();
+    if (this.active && !cover) return;
+    for (const p of this.players) {
+      if (!p.wantsAutoplay()) continue;
+      const over = p.coveredBy();
+      if (over) this.covers.observe(over.parentElement, { childList: true });
+      else if (!cover || cover.contains(p.containerEl)) {
+        if (this.active) this.active.hasRun = false;
+        return void p.run(true);
+      }
+    }
   }
 }
 
@@ -35,6 +48,7 @@ export class ManimPlayer extends MarkdownRenderChild {
     this.plugin = plugin;
     this.visible = false;
     this.hasRun = false;
+    this.auto = false; // started by autoplay, not by a press on the button
     this.abort = null;
     this.running = null;
   }
@@ -85,6 +99,12 @@ export class ManimPlayer extends MarkdownRenderChild {
     return this.plugin.settings.autoplay && this.visible && !this.hasRun && !this.abort;
   }
 
+  /** The open modal in front of this scene, if any. The observer still counts a covered scene as visible. */
+  coveredBy() {
+    const top = [...this.containerEl.ownerDocument.querySelectorAll(".modal-container")].pop();
+    return top && !top.contains(this.containerEl) ? top : null;
+  }
+
   resetCanvas() {
     const [w, h] = SIZES[this.plugin.quality()];
     this.canvas.width = w;
@@ -103,8 +123,9 @@ export class ManimPlayer extends MarkdownRenderChild {
     await this.running;
   }
 
-  run() {
+  run(auto = false) {
     if (this.abort) return this.running;
+    this.auto = auto;
     const abort = (this.abort = new AbortController());
     this.running = this.execute(abort.signal).finally(() => {
       this.abort = null;
