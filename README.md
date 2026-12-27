@@ -20,6 +20,12 @@ To install by hand, copy `main.js`, `manifest.json` and `styles.css` from the
 Write normal Manim in a `manim` code block and tap play. For 54 ready-made scenes, download
 [demo.md](https://github.com/kl012007/obsidian-manim-live/releases/latest/download/demo.md) and put it in your vault.
 
+Under Settings → Manim Live:
+
+- **Quality:** 480p, 720p or 1080p. Auto uses 480p on mobile and 720p on desktop.
+- **Frame rate:** 15, 30 or 60 fps. It is 30 at first.
+- **Autoplay:** plays scenes when they scroll into view. It is off at first, because it runs the code in a note without asking.
+
 ## Addons
 
 Scenes can import extra Python packages, on desktop and mobile. There are three ways to add them:
@@ -39,7 +45,8 @@ Then import it as usual:
             self.play(Create(Resistor(3)))
 
 Installing downloads one file per package from pypi.org and checks it against PyPI's checksum. Nothing is downloaded unless
-you run the command or press Install, and addons work offline afterwards.
+you run the command or press Install, and addons work offline afterwards. Installing a package again updates it. The settings list
+what is installed, and the trash button removes it.
 
 The command installs the packages listed below straight away. For other packages whose name starts with `manim` it asks first,
 because anyone can publish on PyPI. Anything else, such as `cv2`, is only reported. A package's own dependencies are not
